@@ -11,6 +11,7 @@ function switchMode(mode) {
   document.getElementById("config-preset").classList.toggle("hidden", mode !== "preset");
   document.getElementById("config-clone").classList.toggle("hidden", mode !== "clone");
   document.getElementById("config-design").classList.toggle("hidden", mode !== "design");
+  document.getElementById("config-cloud").classList.toggle("hidden", mode !== "cloud");
 
   // 切换到克隆/声音库时刷新声音库列表
   if (mode === "clone") {
@@ -18,6 +19,11 @@ function switchMode(mode) {
   } else {
     // 离开克隆时清除选中
     selectedVoiceId = null;
+  }
+
+  // 切换到 60db 云端时按需加载声音列表
+  if (mode === "cloud") {
+    ensureCloudVoicesLoaded();
   }
 
   // 保存区域：clone 模式下有音频时显示
