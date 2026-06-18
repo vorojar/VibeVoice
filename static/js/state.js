@@ -1,8 +1,13 @@
 // ===== 状态管理 =====
-let currentMode = "preset"; // preset, clone, design
+let currentMode = "preset"; // preset, clone, design, cloud
 let currentLang = "zh";
 let selectedVoiceId = null;
 let savedVoices = [];
+
+// 云端提供商（60db）
+const CLOUD_PROVIDER = "sixtydb"; // 未来可扩展为可选 elevenlabs 等
+let cloudVoices = []; // 云端声音列表
+let selectedCloudVoiceId = null; // 当前选中的云端声音
 
 // 录音相关
 let mediaRecorder = null;

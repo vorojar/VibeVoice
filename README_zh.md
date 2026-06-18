@@ -42,6 +42,16 @@
 | **预设说话人** | 9 种内置声音 + 情感指令控制 | 快速生成，无需素材 |
 | **语音克隆** | 上传 3 秒参考音频即可克隆 | 复刻特定声线 |
 | **声音设计** | 自然语言描述创建声音 | 凭空设计新声音 |
+| **60db 云端** *(可选)* | 通过 [60db](https://docs.60db.ai) API 云端合成 + 语音转文字 | 更高音质 / 印度语系，无需本地 GPU |
+
+### 60db 云端集成 *(可选)*
+
+第 4 个 **"60db"** tab 通过可插拔的提供商抽象层（`cloud_providers.py`）接入云端 TTS。**默认关闭**，仅在配置 API Key 后启用。
+
+- **云端 TTS** — 从你的 60db 账户选择声音，调整语速 / 稳定性 / 相似度，逐句生成
+- **语音转文字（STT）** — 在 60db 面板上传音频，转写结果自动填入文本框
+- **完全一致** — 云端音频统一重采样为 24kHz 单声道 PCM-16，因此句子编辑器、逐句重新生成、撤销、合并、字幕、MP3 导出、IndexedDB 持久化全部与本地模式表现一致
+- **可扩展** — 新增其他云端提供商（如 ElevenLabs）只需一个新类 + 注册表一行，无需改动其他代码
 
 ### 句子编辑器
 
@@ -161,6 +171,24 @@ python api_server.py
 
 在浏览器中打开 http://localhost:8001 即可使用网页界面。
 
+### 60db 云端配置 *(可选)*
+
+"60db" tab 和 `/stt` 接口需要 60db API Key。未配置时，应用其余部分（本地 Qwen3-TTS 模式）照常工作。
+
+```bash
+cp .env.example .env
+# 然后编辑 .env，填入：
+# SIXTYDB_API_KEY=sk_live_your_api_key_here
+```
+
+唯一依赖是 `requests`（基础安装已包含）。重启服务，点击 **60db** tab，账户声音会自动加载。
+
+| 环境变量 | 必填 | 默认值 | 用途 |
+|----------|:----:|--------|------|
+| `SIXTYDB_API_KEY` | 是 | — | 60db API Key（云端 TTS + STT） |
+| `SIXTYDB_BASE_URL` | 否 | `https://api.60db.ai` | 覆盖接口地址 |
+| `SIXTYDB_TIMEOUT` | 否 | `120` | 请求超时（秒） |
+
 ---
 
 ## 性能优化
@@ -264,6 +292,34 @@ curl -X POST "http://localhost:8001/voices/{voice_id}/tts" \
 curl -X DELETE "http://localhost:8001/voices/{voice_id}"
 ```
 
+### 60db 云端 TTS 与 STT *(需要 SIXTYDB_API_KEY)*
+
+```bash
+# 列出云端提供商及各自是否已配置 API Key
+curl http://localhost:8001/cloud/providers
+
+# 列出你的 60db 声音
+curl http://localhost:8001/cloud/sixtydb/voices
+
+# 逐句云端 TTS（SSE，与 /tts/progress 协议相同）
+curl "http://localhost:8001/cloud/sixtydb/tts/progress?text=你好&voice_id=你的声音ID&speed=1&stability=50&similarity=75"
+
+# 语音转文字：上传音频，返回转写 JSON
+curl -X POST "http://localhost:8001/stt" \
+  -F "provider=sixtydb" \
+  -F "language=auto" \
+  -F "file=@recording.mp3"
+```
+
+**云端 TTS 参数:**
+| 参数 | 说明 | 默认值 |
+|------|------|--------|
+| text | 要合成的文本 | 必填 |
+| voice_id | 60db 声音 ID | 必填 |
+| speed | 语速（0.5–2.0） | 1 |
+| stability | 稳定性（0–100） | 50 |
+| similarity | 相似度（0–100） | 75 |
+
 ### 其他接口
 
 ```bash
@@ -280,6 +336,8 @@ curl http://localhost:8001/languages
 
 ```
 ├── api_server.py          # FastAPI 服务端
+├── cloud_providers.py     # 云端 TTS/STT 提供商抽象层（60db，可扩展）
+├── .env.example           # 云端 API Key 模板（复制为 .env）
 ├── index.html             # 网页界面（HTML 外壳）
 ├── static/
 │   ├── style.css          # 样式
@@ -289,6 +347,7 @@ curl http://localhost:8001/languages
 │       ├── audio.js       # 波形播放器、WAV/MP3 编解码、音频合并
 │       ├── editor.js      # 句子编辑器、分句预览、模式切换
 │       ├── voice.js       # 声音库 UI、录音、设计声音
+│       ├── cloud.js       # 60db 云端声音加载 + 语音转文字
 │       ├── generation.js  # 生成调度、SSE 进度、重新生成
 │       ├── shortcuts.js   # 键盘快捷键
 │       └── main.js        # 入口初始化
@@ -300,6 +359,16 @@ curl http://localhost:8001/languages
 ---
 
 ## 更新日志
+
+### v0.6.0 (2026-06-18)
+
+**60db 云端集成（可选）**
+- 新增可插拔的云端提供商抽象层（`cloud_providers.py`）；新增其他提供商（如 ElevenLabs）只需一个类 + 注册表一行
+- 新增 **"60db"** tab：云端 TTS，含声音选择 + 语速 / 稳定性 / 相似度调节
+- 语音转文字：在 60db 面板上传音频，转写结果自动填入文本框
+- 云端音频统一重采样为 24kHz 单声道 PCM-16 → 句子编辑器、重新生成、撤销、合并、字幕、MP3 导出、持久化全部与本地模式一致
+- 新增接口：`GET /cloud/providers`、`GET /cloud/{provider}/voices`、`GET /cloud/{provider}/tts/progress`（与 `/tts/progress` 协议相同）、`POST /stt`；`/regenerate` 扩展 `cloud` 模式
+- API Key 从 `.env` 读取（`SIXTYDB_API_KEY`）；默认关闭，无需新增 pip 依赖（`requests` 已存在）
 
 ### v0.5.0 (2025-02-20)
 
@@ -405,6 +474,8 @@ curl http://localhost:8001/languages
 | ✅ | LLM 智能角色分析 | Qwen3-4B 自动识别角色和情感 |
 | ✅ | 项目/章节管理 | 多项目多章节，左侧项目树 |
 | ✅ | 声音设计独立模式 | 自然语言描述创建声音 |
+| ✅ | 云端 TTS 提供商（60db） | 可选云端声音，基于可插拔提供商抽象层 |
+| ✅ | 语音转文字 | 通过 60db STT 将音频转写为文字 |
 | 🔲 | 长文本导入 | TXT/EPUB/Word 文件导入 |
 | 🔲 | Whisper 自动转写 | 参考音频自动识别文字 |
 | 🔲 | 语速/音调控制 | 逐句调整语速和音调 |

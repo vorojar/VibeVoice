@@ -11,6 +11,11 @@ import soundfile as sf
 import numpy as np
 from pathlib import Path
 import shutil
+from cloud_providers import (
+    get_cloud_provider,
+    list_provider_status,
+    CloudProviderError,
+)
 try:
     from wetext import Normalizer as _WeTextNormalizer
     _zh_normalizer = _WeTextNormalizer()
@@ -1553,6 +1558,203 @@ async def voice_design_progress(
     )
 
 
+# ===================== 云端提供商（60db 等）=====================
+
+@app.get("/cloud/providers")
+async def cloud_providers():
+    """列出云端 TTS 提供商及其配置状态（是否已设置 API key）。"""
+    return {"providers": list_provider_status()}
+
+
+@app.get("/cloud/{provider}/voices")
+async def cloud_voices(provider: str):
+    """获取指定云端提供商的声音列表。"""
+    try:
+        p = get_cloud_provider(provider)
+        return {"voices": p.list_voices()}
+    except CloudProviderError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/cloud/{provider}/tts/progress")
+async def cloud_tts_with_progress(
+    request: Request,
+    provider: str,
+    text: str = Query(..., description="要合成的文本"),
+    voice_id: str = Query(None, description="声音 ID"),
+    language: str = Query(None, description="语言（部分提供商自动检测）"),
+    speed: float = Query(1.0, description="语速 0.5-2.0"),
+    stability: float = Query(50.0, description="稳定性 0-100"),
+    similarity: float = Query(75.0, description="相似度 0-100"),
+):
+    """
+    云端逐句生成 TTS（带进度）—— 与本地 /tts/progress 完全相同的 SSE 协议。
+
+    每句调用一次提供商 REST 接口，输出 24kHz 单声道 PCM-16 WAV，
+    复用前端句子编辑器 / 重新生成 / 合并 / 字幕 / 撤销逻辑。
+    """
+    import base64
+    import asyncio
+
+    if not text:
+        raise HTTPException(status_code=400, detail="text 参数不能为空")
+
+    try:
+        prov = get_cloud_provider(provider)
+    except CloudProviderError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    if not prov.is_configured():
+        raise HTTPException(status_code=400, detail=f"{prov.name} 未配置 API key")
+
+    async def generate_with_progress():
+        completed = 0
+        total = 0
+        try:
+            paragraphs = split_text_to_paragraphs(text, max_chars=300)
+            all_sentences = []
+            para_sent_map = []
+            for para in paragraphs:
+                start = len(all_sentences)
+                sents = split_text_to_sentences(para, min_length=10)
+                all_sentences.extend(sents)
+                para_sent_map.append((start, len(all_sentences)))
+
+            total = len(all_sentences)
+            total_chars = len(text)
+            num_paragraphs = len(paragraphs)
+
+            print(f"[云端TTS] {prov.name} 开始: {total_chars} 字 | {total} 句 | 声音: {voice_id}")
+            start_time = time.time()
+
+            yield f"data: {json.dumps({'started': True, 'total': total, 'total_chars': total_chars, 'paragraphs': num_paragraphs})}\n\n"
+
+            all_audio = []
+            sentence_audios_b64 = []
+            subtitles = []
+            current_time = 0.0
+            loop = asyncio.get_event_loop()
+
+            for idx, sentence in enumerate(all_sentences):
+                if await request.is_disconnected():
+                    print(f"[云端TTS] 客户端断开，停止 (句 {idx}/{total})")
+                    return
+
+                # 阻塞式 HTTP 调用放到线程池，避免堵塞事件循环
+                chunk = await loop.run_in_executor(
+                    None,
+                    lambda s=sentence: prov.synthesize(
+                        s,
+                        voice_id=voice_id,
+                        language=language,
+                        speed=speed,
+                        stability=stability,
+                        similarity=similarity,
+                    ),
+                )
+
+                all_audio.append(chunk)
+
+                sent_buf = io.BytesIO()
+                sf.write(sent_buf, chunk, SAMPLE_RATE, format='WAV')  # 默认 PCM_16
+                sent_buf.seek(0)
+                sentence_audios_b64.append(base64.b64encode(sent_buf.read()).decode('utf-8'))
+
+                duration = len(chunk) / SAMPLE_RATE
+                subtitles.append({"text": sentence, "start": round(current_time, 3), "end": round(current_time + duration, 3)})
+                current_time += duration
+
+                p_idx = next(j for j, (s, e) in enumerate(para_sent_map) if s <= idx < e)
+                completed = idx + 1
+                progress_data = {
+                    "progress": {
+                        "current": completed,
+                        "total": total,
+                        "percent": round(completed / total * 100),
+                        "sentence": sentence[:20] + "..." if len(sentence) > 20 else sentence,
+                        "paragraph": p_idx + 1,
+                        "total_paragraphs": num_paragraphs,
+                    }
+                }
+                yield f"data: {json.dumps(progress_data, ensure_ascii=False)}\n\n"
+
+            merged_audio = np.concatenate(all_audio) if all_audio else np.zeros(1, dtype=np.float32)
+
+            elapsed = time.time() - start_time
+            avg_per_char = elapsed / total_chars if total_chars > 0 else 0
+            print(f"[云端TTS] {prov.name} 完成: {total_chars} 字 | {total} 句 | 用时 {elapsed:.2f}s")
+
+            audio_buffer = io.BytesIO()
+            sf.write(audio_buffer, merged_audio, SAMPLE_RATE, format='WAV')
+            audio_buffer.seek(0)
+            audio_base64 = base64.b64encode(audio_buffer.read()).decode('utf-8')
+
+            done_data = {
+                "done": True,
+                "audio": audio_base64,
+                "sample_rate": SAMPLE_RATE,
+                "subtitles": subtitles,
+                "sentence_audios": sentence_audios_b64,
+                "stats": {
+                    "char_count": total_chars,
+                    "sentence_count": total,
+                    "elapsed": round(elapsed, 2),
+                    "avg_per_char": round(avg_per_char, 3),
+                }
+            }
+            yield f"data: {json.dumps(done_data, ensure_ascii=False)}\n\n"
+
+        except CloudProviderError as e:
+            yield f"data: {json.dumps({'error': str(e)})}\n\n"
+        except asyncio.CancelledError:
+            print(f"[云端TTS] 生成被取消 ({completed}/{total})")
+        except GeneratorExit:
+            print(f"[云端TTS] 客户端断开 ({completed}/{total})")
+        except Exception as e:
+            import traceback
+            yield f"data: {json.dumps({'error': str(e), 'traceback': traceback.format_exc()})}\n\n"
+
+    return StreamingResponse(
+        generate_with_progress(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        }
+    )
+
+
+@app.post("/stt")
+async def speech_to_text(
+    provider: str = Form("sixtydb", description="云端提供商"),
+    language: str = Form(None, description="语言 ISO 代码或 auto"),
+    diarize: bool = Form(False, description="是否区分说话人"),
+    file: UploadFile = File(..., description="音频文件"),
+):
+    """语音转文字（代理到云端提供商，当前支持 60db）。"""
+    try:
+        prov = get_cloud_provider(provider)
+        if not prov.is_configured():
+            raise HTTPException(status_code=400, detail=f"{prov.name} 未配置 API key")
+        file_bytes = await file.read()
+        result = prov.transcribe(
+            file_bytes,
+            filename=file.filename or "audio.wav",
+            language=language,
+            diarize=diarize,
+        )
+        return JSONResponse(result)
+    except CloudProviderError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @app.post("/regenerate")
 async def regenerate_sentence(
     sentence_text: str = Form(..., description="新的句子文本"),
@@ -1560,8 +1762,12 @@ async def regenerate_sentence(
     language: str = Form("Chinese", description="语言"),
     speaker: str = Form(None, description="说话人（preset 模式）"),
     instruct: str = Form(None, description="情感指令（preset 模式）或声音描述（design 模式）"),
-    voice_id: str = Form(None, description="声音库 ID（saved_voice 模式）"),
+    voice_id: str = Form(None, description="声音库 ID（saved_voice 模式）/ 云端声音 ID（cloud 模式）"),
     clone_prompt_id: str = Form(None, description="克隆会话 ID（clone 模式）"),
+    provider: str = Form(None, description="云端提供商（cloud 模式）"),
+    speed: float = Form(1.0, description="语速（cloud 模式）"),
+    stability: float = Form(50.0, description="稳定性（cloud 模式）"),
+    similarity: float = Form(75.0, description="相似度（cloud 模式）"),
 ):
     """
     单句重新生成
@@ -1638,6 +1844,22 @@ async def regenerate_sentence(
                 language=language,
                 voice_clone_prompt=[voice_prompt],
             )
+        elif mode == "cloud":
+            try:
+                prov = get_cloud_provider(provider or "sixtydb")
+                if not prov.is_configured():
+                    raise HTTPException(status_code=400, detail=f"{prov.name} 未配置 API key")
+                chunk = prov.synthesize(
+                    sentence_text,
+                    voice_id=voice_id,
+                    language=language,
+                    speed=speed,
+                    stability=stability,
+                    similarity=similarity,
+                )
+            except CloudProviderError as e:
+                raise HTTPException(status_code=400, detail=str(e))
+            wavs, sr = [chunk], SAMPLE_RATE
         else:
             raise HTTPException(status_code=400, detail=f"不支持的模式: {mode}")
 

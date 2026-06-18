@@ -188,6 +188,13 @@ async function regenerateSentence(index) {
       } else if (vc.type === "saved_voice") {
         formData.append("voice_id", vc.voice_id);
       }
+    } else if (lastGenerateParams.mode === "cloud") {
+      formData.append("mode", "cloud");
+      formData.append("provider", lastGenerateParams.provider || CLOUD_PROVIDER);
+      formData.append("voice_id", lastGenerateParams.voice_id);
+      formData.append("speed", lastGenerateParams.speed ?? 1);
+      formData.append("stability", lastGenerateParams.stability ?? 50);
+      formData.append("similarity", lastGenerateParams.similarity ?? 75);
     } else {
       formData.append("mode", lastGenerateParams.mode);
       formData.append("language", lastGenerateParams.language);
@@ -508,19 +515,21 @@ async function generate() {
   undoStack = [];
   clearSession(); // 清除持久化
 
-  // 确保模型加载
-  const modelType =
-    currentMode === "preset"
-      ? "custom"
-      : currentMode === "design"
-        ? "design"
-        : currentMode;
-  const modelReady = await ensureModelLoaded(modelType);
-  if (!modelReady) {
-    hideProgressView();
-    statusEl.innerHTML = `<span class="text-red-600">${t("status.failed")}</span>`;
-    btn.disabled = false;
-    return;
+  // 确保模型加载（云端模式无需加载本地模型）
+  if (currentMode !== "cloud") {
+    const modelType =
+      currentMode === "preset"
+        ? "custom"
+        : currentMode === "design"
+          ? "design"
+          : currentMode;
+    const modelReady = await ensureModelLoaded(modelType);
+    if (!modelReady) {
+      hideProgressView();
+      statusEl.innerHTML = `<span class="text-red-600">${t("status.failed")}</span>`;
+      btn.disabled = false;
+      return;
+    }
   }
 
   try {
@@ -693,6 +702,61 @@ async function generate() {
       btn.disabled = false;
       btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg><span>${t("btn.previewSentences")}</span>`;
       return;
+    } else if (currentMode === "cloud") {
+      // 60db 云端生成
+      const cfg = getCloudConfig();
+      if (!cfg.voice_id) {
+        statusEl.textContent = t("status.needCloudVoice");
+        btn.disabled = false;
+        btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg><span>${t("btn.previewSentences")}</span>`;
+        return;
+      }
+      selectedCloudVoiceId = cfg.voice_id;
+
+      lastGenerateParams = {
+        mode: "cloud",
+        provider: CLOUD_PROVIDER,
+        voice_id: cfg.voice_id,
+        speed: cfg.speed,
+        stability: cfg.stability,
+        similarity: cfg.similarity,
+        language: null,
+      };
+
+      const params = new URLSearchParams({
+        text,
+        voice_id: cfg.voice_id,
+        speed: cfg.speed,
+        stability: cfg.stability,
+        similarity: cfg.similarity,
+      });
+      const result = await generateWithProgress(
+        `/cloud/${CLOUD_PROVIDER}/tts/progress?${params.toString()}`,
+        btn,
+        statusEl,
+      );
+      if (!result) return;
+
+      audioElement.src = result.audioUrl;
+      stats = result.stats;
+
+      loadWaveform();
+      audioElement.play();
+      document.getElementById("player-section").classList.remove("hidden");
+
+      if (stats) {
+        lastStatsData = stats;
+        renderStats();
+      }
+
+      if (sentenceTexts.length <= 1) {
+        statusEl.innerHTML = `<span class="text-green-600">${t("status.success")}</span>`;
+      }
+
+      saveToHistory(text, "cloud");
+      btn.disabled = false;
+      btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg><span>${t("btn.previewSentences")}</span>`;
+      return;
     }
   } catch (error) {
     statusEl.innerHTML = `<span class="text-red-600">${t("status.failed")}: ${error.message}</span>`;
@@ -733,6 +797,17 @@ function buildLastGenerateParams() {
       mode: "design",
       language: document.getElementById("language-design-gen").value,
       instruct: document.getElementById("voice-desc-gen").value.trim(),
+    };
+  } else if (currentMode === "cloud") {
+    const cfg = getCloudConfig();
+    lastGenerateParams = {
+      mode: "cloud",
+      provider: CLOUD_PROVIDER,
+      voice_id: cfg.voice_id,
+      speed: cfg.speed,
+      stability: cfg.stability,
+      similarity: cfg.similarity,
+      language: null,
     };
   }
 }
@@ -819,6 +894,13 @@ async function generateMixedVoices(texts, instructs, voiceConfigs) {
         } else if (vc.type === "saved_voice") {
           formData.append("voice_id", vc.voice_id);
         }
+      } else if (lastGenerateParams.mode === "cloud") {
+        formData.append("mode", "cloud");
+        formData.append("provider", lastGenerateParams.provider || CLOUD_PROVIDER);
+        formData.append("voice_id", lastGenerateParams.voice_id);
+        formData.append("speed", lastGenerateParams.speed ?? 1);
+        formData.append("stability", lastGenerateParams.stability ?? 50);
+        formData.append("similarity", lastGenerateParams.similarity ?? 75);
       } else {
         formData.append("mode", lastGenerateParams.mode);
         formData.append("language", lastGenerateParams.language);

@@ -42,6 +42,16 @@ Powered by Qwen3-TTS models. Three voice creation modes, per-sentence granular c
 | **Preset Speakers** | 9 built-in voices + emotion instruction control | Quick generation, no assets needed |
 | **Voice Cloning** | Clone from 3s of reference audio | Replicate a specific voice |
 | **Voice Design** | Create voice from natural language description | Design a new voice from scratch |
+| **60db Cloud** *(optional)* | Cloud TTS via the [60db](https://docs.60db.ai) API + speech-to-text | Higher voice quality / Indic languages, no local GPU |
+
+### 60db Cloud Integration *(optional)*
+
+A 4th **"60db"** tab adds cloud TTS through a pluggable provider abstraction (`cloud_providers.py`). It is **off by default** and only activates when you set an API key.
+
+- **Cloud TTS** — pick a voice from your 60db account, adjust speed / stability / similarity, generate per-sentence
+- **Speech-to-Text (STT)** — upload an audio file in the 60db panel; the transcript fills the text box
+- **Fully consistent** — cloud audio is resampled to 24 kHz mono PCM-16, so the sentence editor, per-sentence regenerate, undo, merge, subtitles, MP3 export and IndexedDB persistence all work identically to local modes
+- **Extensible** — adding another cloud provider (e.g. ElevenLabs) is one new class + one registry line; no other code changes
 
 ### Sentence Editor
 
@@ -161,6 +171,24 @@ Server runs at http://localhost:8001
 
 Open http://localhost:8001 in your browser to access the web UI.
 
+### 60db Cloud Setup *(optional)*
+
+The "60db" tab and the `/stt` endpoint require a 60db API key. Without it, the rest of the app (local Qwen3-TTS modes) works exactly as before.
+
+```bash
+cp .env.example .env
+# then edit .env and set:
+# SIXTYDB_API_KEY=sk_live_your_api_key_here
+```
+
+`requests` is the only dependency (already pulled in by the base install). Restart the server, click the **60db** tab, and your account voices load automatically.
+
+| Env var | Required | Default | Purpose |
+|---------|:--------:|---------|---------|
+| `SIXTYDB_API_KEY` | yes | — | 60db API key (cloud TTS + STT) |
+| `SIXTYDB_BASE_URL` | no | `https://api.60db.ai` | Override API base URL |
+| `SIXTYDB_TIMEOUT` | no | `120` | Request timeout (seconds) |
+
 ---
 
 ## Performance Optimization
@@ -264,6 +292,34 @@ curl -X POST "http://localhost:8001/voices/{voice_id}/tts" \
 curl -X DELETE "http://localhost:8001/voices/{voice_id}"
 ```
 
+### 60db Cloud TTS & STT *(requires SIXTYDB_API_KEY)*
+
+```bash
+# List configured cloud providers and whether each has an API key
+curl http://localhost:8001/cloud/providers
+
+# List your 60db voices
+curl http://localhost:8001/cloud/sixtydb/voices
+
+# Per-sentence cloud TTS with progress (SSE, same protocol as /tts/progress)
+curl "http://localhost:8001/cloud/sixtydb/tts/progress?text=Hello&voice_id=YOUR_VOICE_ID&speed=1&stability=50&similarity=75"
+
+# Speech-to-text: upload audio, get transcript JSON
+curl -X POST "http://localhost:8001/stt" \
+  -F "provider=sixtydb" \
+  -F "language=auto" \
+  -F "file=@recording.mp3"
+```
+
+**Cloud TTS parameters:**
+| Parameter | Description | Default |
+|-----------|-------------|---------|
+| text | Text to synthesize | required |
+| voice_id | 60db voice ID | required |
+| speed | Speech rate (0.5–2.0) | 1 |
+| stability | Voice consistency (0–100) | 50 |
+| similarity | Source voice match (0–100) | 75 |
+
 ### Other Endpoints
 
 ```bash
@@ -280,6 +336,8 @@ curl http://localhost:8001/languages
 
 ```
 ├── api_server.py          # FastAPI server
+├── cloud_providers.py     # Cloud TTS/STT provider abstraction (60db; extensible)
+├── .env.example           # Cloud API key template (copy to .env)
 ├── index.html             # Web UI (HTML shell)
 ├── static/
 │   ├── style.css          # Styles
@@ -289,6 +347,7 @@ curl http://localhost:8001/languages
 │       ├── audio.js       # Waveform player, WAV/MP3 encode/decode, audio merging
 │       ├── editor.js      # Sentence editor, sentence preview, mode switching
 │       ├── voice.js       # Voice library UI, recording, voice design
+│       ├── cloud.js       # 60db cloud voices loading + speech-to-text
 │       ├── generation.js  # Generation dispatch, SSE progress, regeneration
 │       ├── shortcuts.js   # Keyboard shortcuts
 │       └── main.js        # Entry point initialization
@@ -300,6 +359,16 @@ curl http://localhost:8001/languages
 ---
 
 ## Changelog
+
+### v0.6.0 (2026-06-18)
+
+**60db Cloud Integration (optional)**
+- New pluggable cloud provider abstraction (`cloud_providers.py`); adding another provider (e.g. ElevenLabs) is one class + one registry entry
+- New **"60db"** tab: cloud TTS with voice picker + speed / stability / similarity controls
+- Speech-to-Text: upload an audio file in the 60db panel, transcript auto-fills the text box
+- Cloud audio resampled to 24 kHz mono PCM-16 → sentence editor, regenerate, undo, merge, subtitles, MP3 export and persistence all work identically to local modes
+- New endpoints: `GET /cloud/providers`, `GET /cloud/{provider}/voices`, `GET /cloud/{provider}/tts/progress` (same SSE protocol as `/tts/progress`), `POST /stt`; `/regenerate` extended with a `cloud` mode
+- API keys read from `.env` (`SIXTYDB_API_KEY`); off by default, no new pip dependency (`requests` already present)
 
 ### v0.5.0 (2025-02-20)
 
@@ -405,6 +474,8 @@ curl http://localhost:8001/languages
 | ✅ | LLM smart character analysis | Qwen3-4B auto character and emotion recognition |
 | ✅ | Project/chapter management | Multi-project, multi-chapter, sidebar tree |
 | ✅ | Voice design independent mode | Create voices from natural language descriptions |
+| ✅ | Cloud TTS provider (60db) | Optional cloud voices via pluggable provider abstraction |
+| ✅ | Speech-to-text | Transcribe audio to text via 60db STT |
 | 🔲 | Long text import | TXT/EPUB/Word file import |
 | 🔲 | Whisper auto-transcription | Auto-transcribe reference audio text |
 | 🔲 | Speed/pitch control | Per-sentence speed and pitch adjustment |
