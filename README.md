@@ -110,7 +110,7 @@ Chinese, English, Japanese, Korean, German, French, Russian, Portuguese, Spanish
 
 ### One-click start (recommended)
 
-Clone, then double-click / run one script — it checks Python 3.10+, creates a virtual environment, installs dependencies, downloads the models on first run (~13 GB, resumable), starts the server and opens your browser:
+Clone, then double-click / run one script. It first shows a **preflight report** in the terminal — Python version, GPU model/VRAM (warns if no NVIDIA GPU: CPU will be very slow), free disk space, and a checklist of the 3 models (name, purpose, ~4.3 GB each, already downloaded or missing) with the total download size. Nothing is downloaded until you type `yes`; then it installs dependencies and downloads missing models with progress bars (resumable — re-run to continue), skipping anything already present, and finally starts the server and opens your browser:
 
 - **Windows**: double-click `start.bat`
 - **macOS / Linux**: `./start.sh`
