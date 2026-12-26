@@ -108,6 +108,15 @@ Chinese, English, Japanese, Korean, German, French, Russian, Portuguese, Spanish
 
 ## Installation
 
+### One-click start (recommended)
+
+Clone, then double-click / run one script — it checks Python 3.10+, creates a virtual environment, installs dependencies, downloads the models on first run (~13 GB, resumable), starts the server and opens your browser:
+
+- **Windows**: double-click `start.bat`
+- **macOS / Linux**: `./start.sh`
+
+You still need a CUDA GPU with 8GB+ VRAM (or Apple Silicon). Manual setup below if you prefer.
+
 ### Requirements
 
 - Python 3.10+
