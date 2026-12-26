@@ -1,0 +1,23 @@
+# VibeVoice dependencies (Python 3.10+)
+# Core
+qwen-tts>=0.1.1,<0.2
+fastapi
+uvicorn
+python-multipart
+soundfile
+numpy
+torch
+torchaudio
+
+# Smart analysis (character/emotion detection)
+transformers
+bitsandbytes; sys_platform != "darwin"
+
+# Optional but recommended
+wetext          # Chinese text normalization
+silero-vad      # silence trimming for clone reference audio
+demucs          # vocal extraction from noisy reference audio
+pyloudnorm      # loudness normalization (-16 LUFS)
+
+# Model download
+modelscope
