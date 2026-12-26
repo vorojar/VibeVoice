@@ -110,7 +110,7 @@ Chinese, English, Japanese, Korean, German, French, Russian, Portuguese, Spanish
 
 ### Requirements
 
-- Python 3.8+
+- Python 3.10+
 - CUDA-compatible GPU (recommended 8GB+ VRAM), or macOS Apple Silicon (M1/M2/M3)
 - PyTorch with CUDA or MPS support
 
@@ -305,7 +305,7 @@ curl http://localhost:8001/languages
 
 ## Changelog
 
-### v0.5.0 (2025-02-20)
+### v0.5.0 (2026-02-20)
 
 **Performance Optimization**
 - Batch inference: multiple sentences per model call (BATCH_SIZE=16), ~2x speedup for preset mode
@@ -324,7 +324,7 @@ curl http://localhost:8001/languages
 - Edit/Result view toggle: switch between text editing and sentence editor without losing any state
 - Progress simulation: smooth per-sentence highlighting during batch generation (asymptotic ease-out curve)
 
-### v0.4.0 (2025-02-19)
+### v0.4.0 (2026-02-19)
 
 **Sentence Preview Mode**
 - Preview sentence splits before generation, edit text, adjust emotion instructions, insert/delete sentences
@@ -354,7 +354,7 @@ curl http://localhost:8001/languages
 - Generation stats displayed in top-right status bar
 - Keyboard shortcuts: Space=play, arrows=navigate, Enter=regenerate, P=preview, Delete=delete, Ctrl+Z=undo
 
-### v0.3.0 (2025-02-18)
+### v0.3.0 (2026-02-18)
 
 **Waveform Visualizer**
 - Integrated WaveSurfer.js replacing the simple progress bar, displaying audio waveform
