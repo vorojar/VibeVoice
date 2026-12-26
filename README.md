@@ -119,7 +119,7 @@ Chinese, English, Japanese, Korean, German, French, Russian, Portuguese, Spanish
 ### Install Dependencies
 
 ```bash
-pip install -U qwen-tts fastapi uvicorn python-multipart soundfile numpy torch
+pip install "qwen-tts>=0.1.1,<0.2" fastapi uvicorn python-multipart soundfile numpy torch
 ```
 
 **Optional (recommended):**
@@ -136,13 +136,17 @@ pip install pyloudnorm    # Loudness normalization (-16 LUFS) for consistent vol
 pip install -U modelscope
 
 # CustomVoice model (preset speakers)
-modelscope download --model Qwen/Qwen3-TTS-1.7B-CustomVoice --local_dir ./models/Qwen3-TTS-1.7B-CustomVoice
+modelscope download --model Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice --local_dir ./models/Qwen3-TTS-12Hz-1.7B-CustomVoice
 
 # VoiceDesign model (voice design)
-modelscope download --model Qwen/Qwen3-TTS-1.7B-VoiceDesign --local_dir ./models/Qwen3-TTS-1.7B-VoiceDesign
+modelscope download --model Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign --local_dir ./models/Qwen3-TTS-12Hz-1.7B-VoiceDesign
 
-# Base model (voice cloning)
-modelscope download --model Qwen/Qwen3-TTS-0.6B --local_dir ./models/Qwen3-TTS-0.6B
+# Base model (voice cloning; 1.7B by default for quality and cross-sentence consistency)
+modelscope download --model Qwen/Qwen3-TTS-12Hz-1.7B-Base --local_dir ./models/Qwen3-TTS-12Hz-1.7B-Base
+
+# Low-VRAM (<8GB) alternative: 0.6B clone model, selected via environment variable:
+# modelscope download --model Qwen/Qwen3-TTS-12Hz-0.6B-Base --local_dir ./models/Qwen3-TTS-12Hz-0.6B-Base
+# VIBEVOICE_CLONE_MODEL=./models/Qwen3-TTS-12Hz-0.6B-Base python api_server.py
 ```
 
 ---
@@ -416,4 +420,4 @@ curl http://localhost:8001/languages
 
 ## License
 
-VibeVoice uses Qwen3-TTS models. Please refer to [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) for model license terms.
+VibeVoice is licensed under [Apache-2.0](LICENSE), the same license as the Qwen3-TTS models it uses. Please refer to [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) for model license terms.
