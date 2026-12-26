@@ -277,16 +277,18 @@ model_status = {
 # 模型配置
 MODEL_CONFIGS = {
     "custom": {
-        "path": "./models/Qwen3-TTS-1.7B-CustomVoice",
+        "path": os.environ.get("VIBEVOICE_CUSTOM_MODEL", "./models/Qwen3-TTS-12Hz-1.7B-CustomVoice"),
         "name": "CustomVoice 1.7B",
     },
     "design": {
-        "path": "./models/Qwen3-TTS-1.7B-VoiceDesign",
+        "path": os.environ.get("VIBEVOICE_DESIGN_MODEL", "./models/Qwen3-TTS-12Hz-1.7B-VoiceDesign"),
         "name": "VoiceDesign 1.7B",
     },
+    # 克隆默认 1.7B Base（音质/跨句一致性更好）；小显存可设
+    # VIBEVOICE_CLONE_MODEL=./models/Qwen3-TTS-12Hz-0.6B-Base 切回 0.6B
     "clone": {
-        "path": "./models/Qwen3-TTS-0.6B",
-        "name": "Base 0.6B",
+        "path": os.environ.get("VIBEVOICE_CLONE_MODEL", "./models/Qwen3-TTS-12Hz-1.7B-Base"),
+        "name": "Base (clone)",
     },
     "analyzer": {
         "path": "./models/Qwen3-4B",
