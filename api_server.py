@@ -243,14 +243,26 @@ def get_generation_stats(text: str, start_time: float, mode: str = "TTS") -> dic
 
 app = FastAPI(title="VibeVoice API", version="1.0.0")
 
-# 添加 CORS 支持，允许 Tauri 应用访问
+# CORS：默认仅允许本机来源；确需跨域时用 VIBEVOICE_CORS_ORIGINS 逗号分隔指定
+_cors_origins = [o.strip() for o in os.environ.get(
+    "VIBEVOICE_CORS_ORIGINS", "http://localhost:8001,http://127.0.0.1:8001").split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # 允许所有来源（生产环境可以限制）
+    allow_origins=_cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# 可选鉴权：设置 VIBEVOICE_TOKEN 后，所有 /api/ 请求须带 X-VibeVoice-Token 头
+_API_TOKEN = os.environ.get("VIBEVOICE_TOKEN", "")
+
+@app.middleware("http")
+async def _token_guard(request: Request, call_next):
+    if _API_TOKEN and request.url.path.startswith("/api/"):
+        if request.headers.get("x-vibevoice-token") != _API_TOKEN:
+            return JSONResponse({"detail": "unauthorized"}, status_code=401)
+    return await call_next(request)
 
 BASE_DIR = Path(__file__).parent
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
@@ -333,7 +345,7 @@ def load_voice_prompt(voice_id: str):
         return None
 
     try:
-        prompt_data = torch.load(prompt_path, weights_only=False)
+        prompt_data = torch.load(prompt_path, weights_only=True)  # 仅张量/基本类型，防任意代码执行
         prompt_item = VoiceClonePromptItem(
             ref_code=prompt_data["ref_code"],
             ref_spk_embedding=prompt_data["ref_spk_embedding"],
@@ -2337,4 +2349,4 @@ async def analyze_text_endpoint(request: Request):
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8001)
+    uvicorn.run(app, host=os.environ.get("VIBEVOICE_HOST", "127.0.0.1"), port=int(os.environ.get("VIBEVOICE_PORT", "8001")))
