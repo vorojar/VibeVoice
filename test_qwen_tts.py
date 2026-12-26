@@ -3,7 +3,7 @@ from qwen_tts import Qwen3TTSModel
 import soundfile as sf
 
 # 使用 CustomVoice 模型
-model_path = "./models/Qwen3-TTS-0.6B-CustomVoice"
+model_path = "./models/Qwen3-TTS-12Hz-1.7B-CustomVoice"
 
 print("正在加载模型...")
 model = Qwen3TTSModel.from_pretrained(
