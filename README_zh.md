@@ -119,7 +119,7 @@
 ### 安装依赖
 
 ```bash
-pip install -U qwen-tts fastapi uvicorn python-multipart soundfile numpy torch
+pip install "qwen-tts>=0.1.1,<0.2" fastapi uvicorn python-multipart soundfile numpy torch
 ```
 
 **可选依赖（推荐）：**
@@ -136,13 +136,17 @@ pip install pyloudnorm    # 响度标准化（-16 LUFS，统一音量）
 pip install -U modelscope
 
 # CustomVoice 模型（预设说话人）
-modelscope download --model Qwen/Qwen3-TTS-1.7B-CustomVoice --local_dir ./models/Qwen3-TTS-1.7B-CustomVoice
+modelscope download --model Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice --local_dir ./models/Qwen3-TTS-12Hz-1.7B-CustomVoice
 
 # VoiceDesign 模型（声音设计）
-modelscope download --model Qwen/Qwen3-TTS-1.7B-VoiceDesign --local_dir ./models/Qwen3-TTS-1.7B-VoiceDesign
+modelscope download --model Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign --local_dir ./models/Qwen3-TTS-12Hz-1.7B-VoiceDesign
 
-# Base 模型（语音克隆）
-modelscope download --model Qwen/Qwen3-TTS-0.6B --local_dir ./models/Qwen3-TTS-0.6B
+# Base 模型（语音克隆，默认 1.7B，音质与跨句一致性更好）
+modelscope download --model Qwen/Qwen3-TTS-12Hz-1.7B-Base --local_dir ./models/Qwen3-TTS-12Hz-1.7B-Base
+
+# 小显存（<8GB）可选 0.6B 克隆模型，启动时用环境变量切换：
+# modelscope download --model Qwen/Qwen3-TTS-12Hz-0.6B-Base --local_dir ./models/Qwen3-TTS-12Hz-0.6B-Base
+# VIBEVOICE_CLONE_MODEL=./models/Qwen3-TTS-12Hz-0.6B-Base python api_server.py
 ```
 
 ---
@@ -416,4 +420,4 @@ curl http://localhost:8001/languages
 
 ## 许可证
 
-VibeVoice 使用 Qwen3-TTS 模型，模型许可证请参考 [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS)。
+VibeVoice 代码采用 [Apache-2.0](LICENSE) 许可证，与所用 Qwen3-TTS 模型一致。模型许可证请参考 [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS)。
